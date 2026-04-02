@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vitals Dashboard – Swasthya AI</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <div class="nav-left">
+        <div class="nav-brand">
+          <div class="nav-brand-mark" aria-hidden="true">♥</div>
+          <div class="nav-brand-text">
+            <span class="name">Swasthya AI</span>
+            <span class="tagline">AI HEALTHCARE</span>
+          </div>
+        </div>
+      </div>
+      <div class="nav-right">
+        <div class="nav-links">
+          <a href="/" class="nav-link active">Overview</a>
+          <a href="/trends" class="nav-link">Trends</a>
+          <a href="/insights" class="nav-link">Insights</a>
+          <a href="/about" class="nav-link">About</a>
+        </div>
+        <div class="nav-report">
+          <div class="period-segment period-segment--nav">
+            <button type="button" class="period-btn active" data-period="last_24h">24h</button>
+            <button type="button" class="period-btn" data-period="last_7d">7d</button>
+          </div>
+          <div class="nav-user">
+            <button type="button" class="nav-user-trigger" id="navUserTrigger" aria-label="User ID &amp; load report" aria-expanded="false" title="Click to set User ID and load report">👤</button>
+            <div class="nav-user-dropdown" id="navUserDropdown">
+              <label for="userId">User ID</label>
+              <input id="userId" type="text" value="me" placeholder="e.g. me" class="nav-report-input" />
+              <button type="button" class="btn btn--nav" id="loadBtn">Load report</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <section class="hero-video-wrap">
+    <video class="hero-video" autoplay muted loop playsinline poster="">
+      <source src="/static/hero.mp4" type="video/mp4" />
+    </video>
+    <div class="hero-video-overlay"></div>
+    <div class="hero-video-content">
+      <span class="hero-badge">Continuous monitoring</span>
+      <h1 class="hero-video-title">Your Vitals &amp; Condition Dashboard</h1>
+      <p class="hero-video-sub">Get vital sign summaries, condition insight, and personalized recommendations. Take control of your health journey.</p>
+    </div>
+  </section>
+
+  <div class="container">
+    <section class="hero-features-wrap">
+      <div class="hero-features">
+        <div class="feature-card">
+          <div class="feature-icon">📊</div>
+          <div class="feature-title">Vitals Report</div>
+          <p class="feature-desc">Heart rate, blood pressure &amp; temperature at a glance</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🔬</div>
+          <div class="feature-title">Condition Insight</div>
+          <p class="feature-desc">AI-backed analysis of your readings and patterns</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">💚</div>
+          <div class="feature-title">Health Recommendations</div>
+          <p class="feature-desc">Personalized advice for your recovery and wellness</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">📈</div>
+          <div class="feature-title">Trends</div>
+          <p class="feature-desc">See how your vitals change over time</p>
+        </div>
+      </div>
+    </section>
+
+    <div id="error" class="error" style="display:none;"></div>
+    <main id="content"></main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    const content = document.getElementById('content');
+    const errorEl = document.getElementById('error');
+    const userIdInput = document.getElementById('userId');
+    const loadBtn = document.getElementById('loadBtn');
+    let currentPeriod = 'last_24h';
+    let charts = { hr: null, bp: null, temp: null };
+
+    document.querySelectorAll('.period-btn').forEach(btn => {
+      btn.addEventListener('click', function() {
+        document.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
+        this.classList.add('active');
+        currentPeriod = this.getAttribute('data-period');
+        load();
+      });
+    });
+
+    (function() {
+      var trigger = document.getElementById('navUserTrigger');
+      var dropdown = document.getElementById('navUserDropdown');
+      if (trigger && dropdown) {
+        trigger.addEventListener('click', function(e) {
+          e.stopPropagation();
+          var open = dropdown.classList.toggle('is-open');
+          trigger.setAttribute('aria-expanded', open);
+        });
+        document.addEventListener('click', function() {
+          dropdown.classList.remove('is-open');
+          trigger.setAttribute('aria-expanded', 'false');
+        });
+        dropdown.addEventListener('click', function(e) { e.stopPropagation(); });
+      }
+    })();
+
+    function showError(msg) {
+      errorEl.textContent = msg;
+      errorEl.style.display = msg ? 'block' : 'none';
+    }
+
+    function getConditionDetails(name) {
+      const key = (name || 'normal').toLowerCase();
+      const map = {
+        normal: {
+          summary: 'Your current heart rate, blood pressure and temperature look within normal ranges for most healthy adults.',
+          futureRisk: 'Keep a regular monitoring habit so trends or slow changes can be picked up early.',
+          lifestyle: 'Maintain a balanced diet, regular physical activity, and consistent sleep schedule.',
+          whatToDo: ['Continue routine monitoring.', 'Stay active and hydrated.', 'See a doctor for annual check-ups.'],
+        },
+        hypertension: {
+          summary: 'Sustained higher blood pressure can slowly affect your heart, kidneys and blood vessels.',
+          futureRisk: 'Untreated hypertension increases long‑term risk of heart attack, stroke and kidney disease.',
+          lifestyle: 'Reduce salt intake, avoid smoking, limit alcohol, maintain healthy weight and follow your doctor’s medication plan if prescribed.',
+          whatToDo: ['Rest, avoid salt and caffeine; recheck in 15–30 min.', 'Reduce sodium and follow a heart-healthy diet.', 'Take prescribed medication consistently.', 'See a doctor if readings stay high or you have headaches, chest pain.'],
+        },
+        fever: {
+          summary: 'Fever often means your body is fighting an infection or inflammation.',
+          futureRisk: 'Most fevers resolve, but persistent or very high fever may signal a more serious problem that needs medical review.',
+          lifestyle: 'Rest, drink plenty of fluids, avoid overheating, and follow medical advice on fever‑reducing medicines.',
+          whatToDo: ['Rest and stay hydrated.', 'Use fever-reducing medicine as directed (e.g. paracetamol).', 'Keep cool; avoid heavy clothing.', 'See a doctor if temperature stays above 38.5°C or you feel very unwell.'],
+        },
+        tachycardia: {
+          summary: 'Your heart rate is elevated above resting levels for this period.',
+          futureRisk: 'If tachycardia is frequent or associated with symptoms, it may stress the heart over time.',
+          lifestyle: 'Avoid stimulants (caffeine, nicotine, energy drinks), manage stress, and discuss with a doctor if episodes are recurrent.',
+          whatToDo: ['Rest and avoid stimulants (caffeine, nicotine).', 'Breathe slowly and stay calm.', 'See a doctor if it persists or you have chest pain, shortness of breath, or dizziness.'],
+        },
+        hypertensive_crisis: {
+          summary: 'Blood pressure readings are in a range that can be dangerous if confirmed.',
+          futureRisk: 'Hypertensive crises can damage organs like brain, heart and kidneys if not treated promptly.',
+          lifestyle: 'Seek medical attention promptly as advised; long‑term management usually includes medication plus strict lifestyle changes.',
+          whatToDo: ['Rest in a quiet place; avoid stress.', 'Seek medical attention promptly.', 'Do not skip or change blood pressure medication without doctor’s advice.'],
+        },
+        possible_infection: {
+          summary: 'The combination of fever and elevated heart rate is commonly seen in infections.',
+          futureRisk: 'If infection is not treated appropriately, there is a risk of complications or spread.',
+          lifestyle: 'Monitor symptoms closely, rest, hydrate well, and follow medical advice about when to see a doctor or start treatment.',
+          whatToDo: ['Rest, drink fluids, and monitor symptoms.', 'Consider over-the-counter fever reducers as directed.', 'See a doctor if symptoms worsen, you have difficulty breathing, or high fever persists.'],
+        },
+      };
+      return map[key] || null;
+    }
+
+    function escapeHtml(s) {
+      if (!s) return '';
+      const div = document.createElement('div');
+      div.textContent = s;
+      return div.innerHTML;
+    }
+
+    function getPatternInfo(kind) {
+      const k = (kind || '').toLowerCase();
+      const map = {
+        sustained_high_hr: {
+          title: 'High heart rate',
+          tag: 'Heart rate',
+          whatToDo: ['Rest and sit quietly.', 'Recheck in 10–15 minutes.', 'Avoid caffeine, nicotine, and heavy meals.', 'See a doctor if it continues or you have chest pain, shortness of breath, or dizziness.'],
+        },
+        sustained_high_bp: {
+          title: 'High blood pressure',
+          tag: 'Blood pressure',
+          whatToDo: ['Rest and avoid stress for 15–30 minutes.', 'Avoid caffeine and salt; recheck later.', 'If on BP medication, take it as prescribed.', 'Discuss with your doctor if readings stay high.'],
+        },
+        rising_trend_hr: {
+          title: 'Rising heart rate trend',
+          tag: 'Heart rate',
+          whatToDo: ['Take a break if you are active.', 'Recheck in 15 minutes at rest.', 'Stay hydrated and avoid stimulants.', 'Mention to your doctor if this happens often.'],
+        },
+        rising_trend_bp: {
+          title: 'Rising blood pressure trend',
+          tag: 'Blood pressure',
+          whatToDo: ['Rest and recheck later.', 'Reduce salt and caffeine today.', 'Keep taking prescribed medication.', 'Mention to your doctor if trends continue.'],
+        },
+      };
+      return map[k] || { title: (k || '').replace(/_/g, ' '), tag: 'Pattern', whatToDo: [] };
+    }
+
+    function render(d) {
+      const r = d.report || {};
+      const hr = r.heart_rate;
+      const bp = r.blood_pressure;
+      const analysis = d.analysis || {};
+      const action = d.action || {};
+      const series = d.series || {};
+      const hasSeries = series.timestamps_ms && series.timestamps_ms.length > 0;
+
+      let html = '';
+
+      /* Vitals summary – one card, colored metrics */
+      var periodLabel = (d.period || 'last_24h') === 'last_7d' ? 'Last 7 days' : 'Last 24h';
+      html += '<section id="overview" class="vitals-summary">';
+      html += '<div class="vitals-summary-header"><h3 class="vitals-summary-title">Report summary</h3><span class="vitals-summary-period">' + periodLabel + '</span></div>';
+      html += '<div class="vitals-summary-grid">';
+      if (r.readings_count === 0) {
+        html += '<div class="vitals-metric metric-count"><span class="metric-value">0</span><span class="metric-label">Readings</span></div>';
+        html += '<div class="vitals-metric metric-status"><span class="metric-value"><span class="badge normal">No data</span></span><span class="metric-label">Send vitals to see report</span></div>';
+      } else {
+        html += '<div class="vitals-metric metric-count"><span class="metric-value">' + r.readings_count + '</span><span class="metric-label">Readings</span></div>';
+        if (hr) {
+          html += '<div class="vitals-metric metric-hr"><span class="metric-value">' + hr.mean + '</span><span class="metric-label">HR avg (bpm)</span></div>';
+          html += '<div class="vitals-metric metric-hr"><span class="metric-value">' + hr.min + '–' + hr.max + '</span><span class="metric-label">HR range</span></div>';
+        }
+        if (bp && bp.systolic) {
+          html += '<div class="vitals-metric metric-bp"><span class="metric-value">' + bp.systolic.mean + '/' + bp.diastolic.mean + '</span><span class="metric-label">BP avg (mmHg)</span></div>';
+        }
+        if (r.temperature_celsius && r.temperature_celsius.mean) {
+          html += '<div class="vitals-metric metric-temp"><span class="metric-value">' + r.temperature_celsius.mean + ' °C</span><span class="metric-label">Temp avg</span></div>';
+        }
+        var label = analysis.label || 'normal';
+        var cond = (analysis.condition_name || '').replace(/_/g, ' ');
+        html += '<div class="vitals-metric metric-status">';
+        html += '<span class="metric-value"><span class="badge ' + label + '">' + (label === 'at_risk' ? 'Attention' : 'Normal') + '</span></span>';
+        html += '<span class="metric-label">' + (cond && cond !== 'normal' ? escapeHtml(cond) : ((analysis.at_risk_probability || 0) * 100).toFixed(0) + '% confidence') + '</span>';
+        html += '</div>';
+      }
+      html += '</div></section>';
+
+      /* Health Recommendations – 3 columns */
+      const condName = analysis.condition_name || 'normal';
+      const details = getConditionDetails(condName);
+      var immediateActions = [];
+      var lifestyleItems = [];
+      var followUpItems = [];
+      if (action.message && action.message !== 'Keep sending readings.') immediateActions.push(action.message);
+      if (action.suggestion) immediateActions.push(action.suggestion);
+      if (d.patterns && d.patterns.length) {
+        d.patterns.forEach(function(p) {
+          var info = getPatternInfo(p.kind);
+          if (info.whatToDo && info.whatToDo.length) {
+            immediateActions.push(info.whatToDo[0]);
+            if (info.whatToDo.length > 1) followUpItems.push(info.whatToDo[info.whatToDo.length - 1]);
+          }
+        });
+      }
+      if (details) {
+        if (details.whatToDo && details.whatToDo.length) {
+          details.whatToDo.forEach(function(item) {
+            if (item.toLowerCase().indexOf('see a doctor') >= 0 || item.toLowerCase().indexOf('seek medical') >= 0 || item.toLowerCase().indexOf('consult') >= 0) followUpItems.push(item);
+            else if (item.toLowerCase().indexOf('rest') >= 0 || item.toLowerCase().indexOf('recheck') >= 0 || item.toLowerCase().indexOf('hydrat') >= 0) immediateActions.push(item);
+            else lifestyleItems.push(item);
+          });
+        }
+        if (details.lifestyle) lifestyleItems.push(details.lifestyle);
+      }
+      if (immediateActions.length === 0) immediateActions.push('Keep sending heart rate, blood pressure, and temperature for analysis.');
+      if (lifestyleItems.length === 0) lifestyleItems.push('Maintain a balanced diet, regular activity, and consistent sleep.');
+      if (followUpItems.length === 0) followUpItems.push('See a doctor for annual check-ups or if symptoms persist.');
+
+      html += '<div class="rec-card">';
+      html += '<div class="rec-card-header"><div class="rec-icon">💚</div><div><h2>Health Recommendations</h2><p class="rec-sub">Personalized advice for your recovery and wellness</p></div></div>';
+      html += '<div class="rec-columns">';
+      html += '<div class="rec-col immediate"><div class="rec-col-title">Immediate actions</div><ul class="rec-list">';
+      immediateActions.slice(0, 5).forEach(function(item) { html += '<li>' + escapeHtml(item) + '</li>'; });
+      html += '</ul></div>';
+      html += '<div class="rec-col lifestyle"><div class="rec-col-title">Lifestyle changes</div><ul class="rec-list">';
+      lifestyleItems.slice(0, 5).forEach(function(item) { html += '<li>' + escapeHtml(item) + '</li>'; });
+      html += '</ul></div>';
+      html += '<div class="rec-col followup"><div class="rec-col-title">Follow-up care</div><ul class="rec-list">';
+      followUpItems.slice(0, 5).forEach(function(item) { html += '<li>' + escapeHtml(item) + '</li>'; });
+      html += '</ul></div></div></div>';
+
+      if (d.patterns && d.patterns.length > 0) {
+        const severityClass = { warning: 'warning', alert: 'alert', info: '' };
+        function severityFromKind(k) { return (k || '').indexOf('sustained_high') >= 0 ? 'warning' : ''; }
+        html += '<div class="card patterns-section" id="patterns"><div class="card-header-row"><h2>Patterns detected</h2></div>';
+        html += '<div class="pattern-carousel-wrap"><div class="pattern-carousel" id="patternCarousel"><div class="pattern-carousel-inner">';
+        d.patterns.forEach(function(p) {
+          const info = getPatternInfo(p.kind);
+          const sev = p.severity || severityFromKind(p.kind);
+          const cardClass = severityClass[sev] || '';
+          html += '<div class="pattern-card ' + cardClass + '">';
+          html += '<span class="pattern-tag">' + escapeHtml(info.tag) + '</span>';
+          html += '<h3 class="pattern-title">' + escapeHtml(info.title) + '</h3>';
+          html += '<p class="pattern-msg">' + escapeHtml(p.message || '') + '</p>';
+          if (info.whatToDo && info.whatToDo.length) {
+            html += '<div class="pattern-do-title">What you can do</div><ul class="pattern-do-list">';
+            info.whatToDo.forEach(function(item) { html += '<li>' + escapeHtml(item) + '</li>'; });
+            html += '</ul>';
+          }
+          if (p.suggestion && (!info.whatToDo || info.whatToDo.length === 0)) {
+            html += '<div class="pattern-do-title">Recommendation</div><p class="pattern-msg" style="margin-bottom:0;">' + escapeHtml(p.suggestion) + '</p>';
+          }
+          html += '</div>';
+        });
+        html += '</div></div>';
+        if (d.patterns.length > 1) {
+          html += '<div class="pattern-carousel-nav"><button type="button" class="pattern-prev" aria-label="Previous">‹</button><button type="button" class="pattern-next" aria-label="Next">›</button></div>';
+        }
+        html += '</div></div>';
+      }
+
+      /* Trends – always show section; graphs from API data */
+      html += '<section id="trends">';
+      html += '<div class="card"><h2>Trends</h2><div class="charts">';
+      if (hasSeries) {
+        html += '<div class="chart-container"><canvas id="hrChart"></canvas></div>';
+        html += '<div class="chart-container"><canvas id="bpChart"></canvas></div>';
+        html += '<div class="chart-container"><canvas id="tempChart"></canvas></div>';
+      } else {
+        html += '<div class="chart-container"><div class="chart-placeholder">No data yet. Send readings to see heart rate, BP, and temperature over time.</div></div>';
+        html += '<div class="chart-container"><div class="chart-placeholder">No data</div></div>';
+        html += '<div class="chart-container"><div class="chart-placeholder">No data</div></div>';
+      }
+      html += '</div></div></section>';
+
+      content.innerHTML = html;
+
+      var carousel = document.getElementById('patternCarousel');
+      if (carousel) {
+        var prevBtn = content.querySelector('.pattern-prev');
+        var nextBtn = content.querySelector('.pattern-next');
+        var cardWidth = 320 + 16;
+        if (prevBtn) prevBtn.addEventListener('click', function() { carousel.scrollBy({ left: -cardWidth, behavior: 'smooth' }); });
+        if (nextBtn) nextBtn.addEventListener('click', function() { carousel.scrollBy({ left: cardWidth, behavior: 'smooth' }); });
+      }
+
+      if (hasSeries) buildCharts(series);
+      else destroyCharts();
+    }
+
+    function destroyCharts() {
+      ['hr', 'bp', 'temp'].forEach(k => {
+        if (charts[k]) { charts[k].destroy(); charts[k] = null; }
+      });
+    }
+
+    function buildCharts(series) {
+      const rawTs = series.timestamps_ms || [];
+      if (!rawTs.length) return;
+      const labels = rawTs.map(ts => {
+        const d = new Date(ts);
+        return currentPeriod === 'last_7d'
+          ? d.toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+          : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      });
+
+      const hrData = series.heart_rate || [];
+      const sysData = series.systolic || [];
+      const diaData = series.diastolic || [];
+      const tempData = series.temperature_celsius || [];
+
+      const chartText = '#64748b';
+      const gridColor = '#e2e8f0';
+      const commonOptions = {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: chartText, font: { size: 12 } } } },
+        scales: {
+          x: { ticks: { color: chartText, maxTicksLimit: 8, font: { size: 11 } }, grid: { color: gridColor } },
+          y: { ticks: { color: chartText, font: { size: 11 } }, grid: { color: gridColor } },
+        },
+      };
+
+      const hrCtx = document.getElementById('hrChart');
+      if (hrCtx) {
+        if (charts.hr) charts.hr.destroy();
+        charts.hr = new Chart(hrCtx.getContext('2d'), {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [{
+              label: 'Heart rate (bpm)',
+              data: hrData,
+              borderColor: '#0d9488',
+              backgroundColor: 'rgba(13, 148, 136, 0.1)',
+              tension: 0.3,
+              pointRadius: 0,
+              fill: true,
+            }],
+          },
+          options: commonOptions,
+        });
+      }
+
+      const bpCtx = document.getElementById('bpChart');
+      if (bpCtx) {
+        if (charts.bp) charts.bp.destroy();
+        charts.bp = new Chart(bpCtx.getContext('2d'), {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              { label: 'Systolic (mmHg)', data: sysData, borderColor: '#b45309', backgroundColor: 'rgba(180, 83, 9, 0.08)', tension: 0.3, pointRadius: 0, fill: true },
+              { label: 'Diastolic (mmHg)', data: diaData, borderColor: '#6d28d9', backgroundColor: 'rgba(109, 40, 217, 0.08)', tension: 0.3, pointRadius: 0, fill: true },
+            ],
+          },
+          options: commonOptions,
+        });
+      }
+
+      const tempCtx = document.getElementById('tempChart');
+      if (tempCtx) {
+        if (charts.temp) charts.temp.destroy();
+        charts.temp = new Chart(tempCtx.getContext('2d'), {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [{
+              label: 'Temperature (°C)',
+              data: tempData,
+              borderColor: '#059669',
+              backgroundColor: 'rgba(5, 150, 105, 0.08)',
+              tension: 0.3,
+              pointRadius: 0,
+              fill: true,
+            }],
+          },
+          options: commonOptions,
+        });
+      }
+    }
+
+    async function load() {
+      const userId = (userIdInput.value || 'me').trim() || 'me';
+      loadBtn.disabled = true;
+      showError('');
+      try {
+        const res = await fetch('/api/dashboard/' + encodeURIComponent(userId) + '?period=' + currentPeriod);
+        if (!res.ok) throw new Error('Failed to load: ' + res.status);
+        const data = await res.json();
+        render(data);
+      } catch (e) {
+        showError(e.message || 'Could not load dashboard.');
+        content.innerHTML = '';
+      } finally {
+        loadBtn.disabled = false;
+      }
+    }
+
+    loadBtn.addEventListener('click', load);
+    load();
+    setInterval(load, 60000);
+  </script>
+</body>
+</html>

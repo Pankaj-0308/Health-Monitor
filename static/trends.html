@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vitals Trends – Swasthya AI</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <div class="nav-left">
+        <div class="nav-brand">
+          <div class="nav-brand-mark" aria-hidden="true">♥</div>
+          <div class="nav-brand-text">
+            <span class="name">Swasthya AI</span>
+            <span class="tagline">AI HEALTHCARE</span>
+          </div>
+        </div>
+      </div>
+      <div class="nav-right">
+        <div class="nav-links">
+          <a href="/" class="nav-link">Overview</a>
+          <a href="/trends" class="nav-link active">Trends</a>
+          <a href="/insights" class="nav-link">Insights</a>
+          <a href="/about" class="nav-link">About</a>
+        </div>
+        <div class="nav-report">
+        <div class="period-segment period-segment--nav">
+          <button type="button" class="period-btn active" data-period="last_24h">24h</button>
+          <button type="button" class="period-btn" data-period="last_7d">7d</button>
+        </div>
+        <div class="nav-user">
+          <button type="button" class="nav-user-trigger" id="navUserTrigger" aria-label="User ID &amp; load" aria-expanded="false" title="Click to set User ID and load">👤</button>
+          <div class="nav-user-dropdown" id="navUserDropdown">
+            <label for="userId">User ID</label>
+            <input id="userId" type="text" value="me" placeholder="e.g. me" class="nav-report-input" />
+            <button type="button" class="btn btn--nav" id="loadBtn">Load</button>
+          </div>
+        </div>
+        </div>
+      </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container">
+    <header class="hero">
+      <span class="hero-badge">Trends</span>
+      <h1>Vitals over time</h1>
+      <p class="sub">
+        Explore how your heart rate, blood pressure, and temperature change over time.
+        Use this view to spot patterns and how lifestyle or medication affects your vitals.
+      </p>
+    </header>
+
+    <div id="error" class="error" style="display:none;"></div>
+    <div id="content"></div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    const content = document.getElementById('content');
+    const errorEl = document.getElementById('error');
+    const userIdInput = document.getElementById('userId');
+    const loadBtn = document.getElementById('loadBtn');
+    let currentPeriod = 'last_24h';
+    let charts = { hr: null, bp: null, temp: null };
+
+    document.querySelectorAll('.period-btn').forEach(btn => {
+      btn.addEventListener('click', function() {
+        document.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
+        this.classList.add('active');
+        currentPeriod = this.getAttribute('data-period');
+        load();
+      });
+    });
+
+    (function() {
+      var trigger = document.getElementById('navUserTrigger');
+      var dropdown = document.getElementById('navUserDropdown');
+      if (trigger && dropdown) {
+        trigger.addEventListener('click', function(e) {
+          e.stopPropagation();
+          var open = dropdown.classList.toggle('is-open');
+          trigger.setAttribute('aria-expanded', open);
+        });
+        document.addEventListener('click', function() {
+          dropdown.classList.remove('is-open');
+          trigger.setAttribute('aria-expanded', 'false');
+        });
+        dropdown.addEventListener('click', function(e) { e.stopPropagation(); });
+      }
+    })();
+
+    function showError(msg) {
+      errorEl.textContent = msg;
+      errorEl.style.display = msg ? 'block' : 'none';
+    }
+
+    function render(series, period) {
+      let html = '';
+      const hasData = series && series.timestamps_ms && series.timestamps_ms.length > 0;
+      if (!hasData) {
+        html += '<div class="card"><h2>Trends</h2>';
+        html += '<p class="empty">No readings yet. Once your phone sends data, you will see time‑series charts here.</p>';
+        html += '<div class="charts">';
+        html += '<div class="chart-container"><div class="chart-placeholder">No data</div></div>';
+        html += '<div class="chart-container"><div class="chart-placeholder">No data</div></div>';
+        html += '<div class="chart-container"><div class="chart-placeholder">No data</div></div>';
+        html += '</div></div>';
+      } else {
+        html += '<div class="card"><h2>Trends (' + (period || 'last_24h') + ')</h2><div class="charts">';
+        html += '<div class="chart-container"><canvas id="hrChart"></canvas></div>';
+        html += '<div class="chart-container"><canvas id="bpChart"></canvas></div>';
+        html += '<div class="chart-container"><canvas id="tempChart"></canvas></div>';
+        html += '</div></div>';
+      }
+      content.innerHTML = html;
+      if (hasData) {
+        destroyCharts();
+        buildCharts(series);
+      } else {
+        destroyCharts();
+      }
+    }
+
+    function destroyCharts() {
+      ['hr', 'bp', 'temp'].forEach(k => {
+        if (charts[k]) { charts[k].destroy(); charts[k] = null; }
+      });
+    }
+
+    function buildCharts(series) {
+      const rawTs = series.timestamps_ms || [];
+      if (!rawTs.length) return;
+      const labels = rawTs.map(ts => {
+        const d = new Date(ts);
+        return currentPeriod === 'last_7d'
+          ? d.toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+          : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      });
+
+      const hrData = series.heart_rate || [];
+      const sysData = series.systolic || [];
+      const diaData = series.diastolic || [];
+      const tempData = series.temperature_celsius || [];
+
+      const chartText = '#64748b';
+      const gridColor = '#e2e8f0';
+      const commonOptions = {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: chartText, font: { size: 12 } } } },
+        scales: {
+          x: { ticks: { color: chartText, maxTicksLimit: 8, font: { size: 11 } }, grid: { color: gridColor } },
+          y: { ticks: { color: chartText, font: { size: 11 } }, grid: { color: gridColor } },
+        },
+      };
+
+      const hrCtx = document.getElementById('hrChart');
+      if (hrCtx) {
+        charts.hr = new Chart(hrCtx.getContext('2d'), {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [{
+              label: 'Heart rate (bpm)',
+              data: hrData,
+              borderColor: '#0d9488',
+              backgroundColor: 'rgba(13, 148, 136, 0.1)',
+              tension: 0.3,
+              pointRadius: 0,
+              fill: true,
+            }],
+          },
+          options: commonOptions,
+        });
+      }
+
+      const bpCtx = document.getElementById('bpChart');
+      if (bpCtx) {
+        charts.bp = new Chart(bpCtx.getContext('2d'), {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              { label: 'Systolic (mmHg)', data: sysData, borderColor: '#b45309', backgroundColor: 'rgba(180, 83, 9, 0.08)', tension: 0.3, pointRadius: 0, fill: true },
+              { label: 'Diastolic (mmHg)', data: diaData, borderColor: '#6d28d9', backgroundColor: 'rgba(109, 40, 217, 0.08)', tension: 0.3, pointRadius: 0, fill: true },
+            ],
+          },
+          options: commonOptions,
+        });
+      }
+
+      const tempCtx = document.getElementById('tempChart');
+      if (tempCtx) {
+        charts.temp = new Chart(tempCtx.getContext('2d'), {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [{
+              label: 'Temperature (°C)',
+              data: tempData,
+              borderColor: '#059669',
+              backgroundColor: 'rgba(5, 150, 105, 0.08)',
+              tension: 0.3,
+              pointRadius: 0,
+              fill: true,
+            }],
+          },
+          options: commonOptions,
+        });
+      }
+    }
+
+    async function load() {
+      const userId = (userIdInput.value || 'me').trim() || 'me';
+      loadBtn.disabled = true;
+      showError('');
+      try {
+        const res = await fetch('/api/dashboard/' + encodeURIComponent(userId) + '?period=' + currentPeriod);
+        if (!res.ok) throw new Error('Failed to load: ' + res.status);
+        const data = await res.json();
+        render(data.series, data.period);
+      } catch (e) {
+        showError(e.message || 'Could not load trends.');
+        content.innerHTML = '';
+      } finally {
+        loadBtn.disabled = false;
+      }
+    }
+
+    loadBtn.addEventListener('click', load);
+    load();
+    setInterval(load, 60000);
+  </script>
+</body>
+</html>

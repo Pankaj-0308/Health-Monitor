@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>About – Swasthya AI</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <div class="nav-left">
+        <div class="nav-brand">
+          <div class="nav-brand-mark" aria-hidden="true">♥</div>
+          <div class="nav-brand-text">
+            <span class="name">Swasthya AI</span>
+            <span class="tagline">AI HEALTHCARE</span>
+          </div>
+        </div>
+      </div>
+      <div class="nav-right">
+        <div class="nav-links">
+          <a href="/" class="nav-link">Overview</a>
+          <a href="/trends" class="nav-link">Trends</a>
+          <a href="/insights" class="nav-link">Insights</a>
+          <a href="/about" class="nav-link active">About</a>
+        </div>
+        <div class="nav-report">
+          <div class="nav-user">
+            <button type="button" class="nav-user-trigger" id="navUserTrigger" aria-label="User ID &amp; load" aria-expanded="false" title="Click to set User ID and load">👤</button>
+            <div class="nav-user-dropdown" id="navUserDropdown">
+              <label for="userId">User ID</label>
+              <input id="userId" type="text" value="me" placeholder="e.g. me" class="nav-report-input" />
+              <button type="button" class="btn btn--nav" id="loadBtn">Load</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container">
+    <header class="hero">
+      <div class="hero-main">
+        <div class="hero-badge">About</div>
+        <h1>What this project is</h1>
+        <p class="sub">
+          A prototype for continuous health monitoring using wearable data. It combines rule‑based logic and a trained model
+          to turn raw signals into simple, human‑readable recommendations.
+        </p>
+      </div>
+    </header>
+
+    <div class="card">
+      <h2>How it works</h2>
+      <ul style="padding-left:1.1rem;font-size:0.9rem;color:var(--muted);line-height:1.5;">
+        <li>Your phone sends heart rate, blood pressure and temperature readings to this backend.</li>
+        <li>The backend stores the readings and builds time‑series windows (e.g. last 6 hours).</li>
+        <li>A trained Random Forest model predicts the most likely condition for that window.</li>
+        <li>Rule‑based checks still run in parallel to catch simple sustained patterns.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>What it is not</h2>
+      <ul style="padding-left:1.1rem;font-size:0.9rem;color:var(--muted);line-height:1.5;">
+        <li>It is not a medical device and does not replace professional diagnosis or emergency services.</li>
+        <li>The training data is synthetic; for real‑world use, the model must be retrained on clinical data.</li>
+        <li>It does not make treatment decisions; it only summarizes patterns and suggests when to pay attention.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>How to extend it</h2>
+      <ul style="padding-left:1.1rem;font-size:0.9rem;color:var(--muted);line-height:1.5;">
+        <li>Connect directly to your real wearable or health platform API for live data.</li>
+        <li>Swap in a model trained on real patient histories, including outcomes.</li>
+        <li>Add clinician‑facing pages to review trends across many patients.</li>
+        <li>Implement notification channels (push, SMS, email) driven by alerts from this backend.</li>
+      </ul>
+    </div>
+  </div>
+</body>
+</html>
+
